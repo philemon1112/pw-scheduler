@@ -42,7 +42,7 @@ const nextConfig: NextConfig = {
   // signed-in admin app, and nothing here benefits from a static shell.
   cacheComponents: false,
   poweredByHeader: false,
-  serverExternalPackages: ["pg", "exceljs"],
+  serverExternalPackages: ["pg", "exceljs", "pdfjs-dist"],
   turbopack: {
     rules: {
       "*.css": {

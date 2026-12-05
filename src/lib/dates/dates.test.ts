@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { addDays, shiftMonth, todayInAccra, weekdayOf } from "./calendar";
 import { formatTime, formatTimeRange } from "./time";
-import { calendarWeeks, nthWeekday, slotDate, weekCount, weekRangeLabel } from "./weeks";
+import { calendarWeeks, dateInWeek, nthWeekday, slotDate, weekCount, weekOneOptions, weekRangeLabel, weekSpanLabel } from "./weeks";
 
 describe("calendar weeks (Mon–Sun, Friday in the month)", () => {
   it("November 2026 starts on a Sunday: 1 Nov belongs to October's last week", () => {
@@ -40,6 +40,17 @@ describe("calendar weeks (Mon–Sun, Friday in the month)", () => {
     for (let month = "2026-01"; month <= "2027-12"; month = shiftMonth(month, 1)) {
       expect([4, 5]).toContain(weekCount(month, "calendar_week"));
     }
+  });
+});
+
+describe("a sheet's own Week 1", () => {
+  it("offers each Monday whose Week 1 and last week both touch the month", () => {
+    // August 2026 starts on a Saturday: a five-week sheet starts 27 July or 3 August.
+    expect(weekOneOptions("2026-08", 5)).toEqual(["2026-07-27", "2026-08-03"]);
+    expect(weekOneOptions("2026-08", 6)).toEqual(["2026-07-27"]);
+    expect(weekSpanLabel("2026-07-27")).toBe("27 Jul – 2 Aug");
+    expect(weekSpanLabel("2026-08-03")).toBe("3 – 9 Aug");
+    expect(dateInWeek("2026-07-27", 5, "SUN")).toBe("2026-08-30");
   });
 });
 

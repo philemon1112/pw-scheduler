@@ -37,9 +37,11 @@ const sanitation = { ...NATIONAL_SANITATION_DAY, id: "nsd", active: true } as Sp
 const slots: SlotDef[] = police.slots.map((s) => ({ ...s, locationId: "police" }));
 const sessions = resolveMonthSessions("2026-12", slots, [sanitation], { weekRule: "calendar_week", includeFifthWeek: true })
   .map(fromResolved)
-  .map((s) => (s.slotId === "tue" && s.date === "2026-12-01" ? { ...s, people: [{ id: "a", name: "Asantewaa Bittermann", title: "Sis" as const }, { id: "b", name: "Julia Eshun", title: "Sis" as const }] } : s));
+  .map((s) => (s.slotId === "tue" && s.date === "2026-12-01" ? { ...s, people: [{ id: "a", name: "Asantewaa Bittermann", title: "Sis" as const }, { id: "b", name: "Julia Eshun", title: "Sis" as const }] } : s))
+  // An uploaded sheet's block across Week 2's three Friday sessions.
+  .map((s) => (s.date === "2026-12-11" && s.slotId?.startsWith("fri") ? { ...s, isCancelled: true, specialDayName: "Circuit Assembly" } : s));
 
-const sheet = buildSheet(printSource({ congregation: "Westlands English Congregation", month: "2026-12", locations: [police], sessions, updated: "19 November 2026" }));
+const sheet = buildSheet(printSource({ congregation: "Westlands English Congregation", month: "2026-12", locations: [police], sessions }));
 const text = (ref: string) => {
   const col = ref.charCodeAt(0) - 65;
   const row = Number(ref.slice(1)) - 1;
@@ -76,7 +78,13 @@ describe("the printed sheet", () => {
     expect(text("G7")).toMatchObject({ text: "* 10:00 am – 12:00 pm", role: "moved" });
     const notes = sheet.rows.filter((row) => row[0].role === "note").map((row) => row[0].text);
     expect(notes).toEqual(["* National Sanitation Day (first Saturday): sessions before 10:00 am are cancelled, and the 9:30 am session starts at 10:00 am."]);
-    expect(sheet.rows.at(-1)![0].text).toBe("Updated 19 November 2026");
+    expect(sheet.rows.some((row) => row[0].role === "footer")).toBe(false);
+  });
+
+  it("draws a block over several sessions as one merged cell, with no footnote", () => {
+    expect(text("C8")).toMatchObject({ text: "No session\nCircuit Assembly", role: "cancelled", colSpan: 3 });
+    expect([text("D8").covered, text("E8").covered, text("F8").covered]).toEqual([true, true, false]);
+    expect(sheet.rows.flat().some((cell) => cell.role === "note" && cell.text.includes("Circuit Assembly"))).toBe(false);
   });
 });
 
@@ -135,5 +143,28 @@ describe("the .xlsx export", () => {
     expect(ws.getCell("F7").font).toMatchObject({ italic: true });
     expect(ws.getCell("F7").fill).toMatchObject({ fgColor: { argb: "FFD9D9D9" } });
     expect(ws.getColumn(2).width).toBeCloseTo((150 - 5) / 7, 1);
+  });
+});
+
+describe("the Word export", () => {
+  it("keeps the heading, merges, fills and A4 landscape, and reads back as the same schedule", async () => {
+    const { sheetToDocx, sheetToDocumentXml } = await import("./docx");
+    const { readDocxGrid } = await import("@/lib/import/docx-grid");
+    const { parseSheet } = await import("@/lib/import/sheet-parse");
+    const laid = applyLayout(sheet, { cellOverrides: {}, columnWidths: {}, rowHeights: {} });
+    const settings = { orientation: "landscape" as const, margins: "normal" as const, fitToWidth: true, fontSize: 11 };
+
+    const xml = sheetToDocumentXml(laid, settings);
+    expect(xml).toContain('<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>');
+    expect(xml).toContain('w:fill="B4E0A3"');
+    expect(xml).toContain('<w:gridSpan w:val="3"/>');
+    expect(xml).not.toContain("Updated");
+
+    const file = await sheetToDocx(laid, settings, "Test");
+    const [table] = parseSheet(await readDocxGrid(new Uint8Array(file).buffer));
+    expect(table.title).toBe("POLICE STATION - (Tuesday, Friday, Saturday & Sunday)");
+    expect(table.columns.map((c) => c.day)).toEqual(["Tuesday", "FRIDAY", "FRIDAY", "FRIDAY", "SATURDAY", "SATURDAY", "SUNDAY"]);
+    expect(table.weeks[0].cells[0]).toEqual(["Asantewaa Bittermann", "Julia Eshun"]);
+    expect(table.weeks[1].off?.slice(1, 4)).toEqual(["Circuit Assembly", "Circuit Assembly", "Circuit Assembly"]);
   });
 });

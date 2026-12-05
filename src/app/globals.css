@@ -18,6 +18,10 @@
 @custom-variant data-vertical (&[data-orientation="vertical"]);
 @custom-variant data-placeholder (&[data-placeholder]);
 
+/* `dark:` follows the theme the person chose (a `.dark` class on <html>, set
+   before first paint by the script in `layout.tsx`), not only the OS. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ============================================
    PW Scheduler theme.
 
@@ -33,6 +37,7 @@
    ============================================ */
 
 :root {
+  color-scheme: light;
   --radius: 0.75rem;
 
   /* Surfaces: page → shell → card. */
@@ -54,6 +59,8 @@
   --glass-blur: 20px;
   --glass-edge: oklch(1 0 0 / 85%);
   --glass-glow: oklch(1 0 0 / 55%);
+  --glass-sheet: oklch(1 0 0 / 88%);
+  --glass-sheet-sheen: oklch(1 0 0 / 45%);
 
   /* The hairline that does the structural work. */
   --border: #dde1dc;
@@ -84,6 +91,14 @@
   --police-soft: #e5f3eb;
   --mtn: #2f6fc0;
   --mtn-soft: #e6eff9;
+  /* Text on the soft fills: the Bro/Sis chips and location badges. */
+  --police-foreground: #1d5c3e;
+  --mtn-foreground: #1f4f8f;
+  --couple: #b3416b;
+
+  /* A WhatsApp bubble, so a message preview reads as the chat will show it. */
+  --wa-bubble: #e7f6dc;
+  --wa-bubble-foreground: #111b21;
 
   /* Attention. Each a background/text pair that clears WCAG AA. */
   --warning: #fff6e5;
@@ -107,6 +122,88 @@
   --shadow-card: 0 1px 2px rgb(23 32 27 / 0.04);
   --shadow-lift: 0 6px 20px -6px rgb(23 32 27 / 0.14), 0 2px 6px -2px rgb(23 32 27 / 0.06);
   --shadow-pop: 0 12px 32px -8px rgb(23 32 27 / 0.2);
+}
+
+/* ============================================
+   Dark.
+
+   The same system at night: the three surface tiers stay a hair apart (page
+   darkest, cards lifted), hairlines carry the structure, and the accent green
+   brightens so it still reads as the thing to press. The printed sheet and
+   its preview stay white — they are paper.
+   ============================================ */
+.dark {
+  color-scheme: dark;
+
+  --page: #0e1411;
+  --background: #121915;
+  --foreground: #e4eae6;
+  --card: #18201c;
+  --card-foreground: #e4eae6;
+  --popover: #1c2520;
+  --popover-foreground: #e4eae6;
+
+  --glass-chrome: oklch(0.24 0.012 160 / 66%);
+  --glass-chrome-border: oklch(1 0 0 / 9%);
+  --glass-panel: oklch(0.23 0.012 160 / 90%);
+  --glass-panel-border: oklch(1 0 0 / 9%);
+  --glass-edge: oklch(1 0 0 / 10%);
+  --glass-glow: oklch(1 0 0 / 3%);
+  --glass-sheet: oklch(0.22 0.012 160 / 92%);
+  --glass-sheet-sheen: oklch(1 0 0 / 4%);
+
+  --border: #2a3530;
+  --border-strong: #3b4842;
+  --input: #303c36;
+
+  --primary: #43b07b;
+  --primary-hover: #56c08c;
+  --primary-foreground: #06120c;
+  --primary-soft: #183226;
+
+  --secondary: #222c27;
+  --secondary-foreground: #e4eae6;
+  --muted: #1f2924;
+  --muted-foreground: #9ba7a1;
+  --accent: #183226;
+  --accent-foreground: #8ed8b1;
+
+  --skeleton: #252f2a;
+  --skeleton-sheen: #323e37;
+
+  --police: #4cb886;
+  --police-soft: #163226;
+  --police-foreground: #9fdfbf;
+  --mtn: #5d97e2;
+  --mtn-soft: #172940;
+  --mtn-foreground: #abc9f3;
+  --couple: #ec8fb1;
+
+  --wa-bubble: #144d37;
+  --wa-bubble-foreground: #e9edef;
+
+  --warning: #2c2311;
+  --warning-foreground: #f1c97c;
+  --warning-border: #57441b;
+  --danger: #321a17;
+  --danger-foreground: #f3aaa0;
+  --danger-border: #5c2c26;
+  --destructive: #e5594d;
+  --positive: #43b07b;
+
+  /* The sidebar stays the darkest-feeling frame, lifted just enough to read
+     as a surface of its own — and to carry an active filter pill. */
+  --inverted: #25312b;
+  --inverted-hover: #2f3c35;
+  --inverted-foreground: #f1f4f2;
+  --inverted-muted: #97a39d;
+  --inverted-border: oklch(1 0 0 / 8%);
+
+  --ring: #43b07b;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-lift: 0 6px 20px -6px rgb(0 0 0 / 0.5), 0 2px 6px -2px rgb(0 0 0 / 0.35);
+  --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.6);
 }
 
 @theme inline {
@@ -137,6 +234,11 @@
   --color-police-soft: var(--police-soft);
   --color-mtn: var(--mtn);
   --color-mtn-soft: var(--mtn-soft);
+  --color-police-foreground: var(--police-foreground);
+  --color-mtn-foreground: var(--mtn-foreground);
+  --color-couple: var(--couple);
+  --color-wa-bubble: var(--wa-bubble);
+  --color-wa-bubble-foreground: var(--wa-bubble-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-border: var(--warning-border);
@@ -238,8 +340,8 @@
   }
 
   .glass-sheet {
-    background-color: oklch(1 0 0 / 88%);
-    background-image: linear-gradient(160deg, oklch(1 0 0 / 45%), transparent 45%);
+    background-color: var(--glass-sheet);
+    background-image: linear-gradient(160deg, var(--glass-sheet-sheen), transparent 45%);
     -webkit-backdrop-filter: blur(40px) saturate(1.6);
     backdrop-filter: blur(40px) saturate(1.6);
   }

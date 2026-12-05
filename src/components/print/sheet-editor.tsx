@@ -388,7 +388,7 @@ export function SheetEditor({
                               grid.current?.focus();
                             }
                           }}
-                          className="absolute inset-0 z-10 resize-none border-2 border-primary bg-white p-1 text-center outline-none"
+                          className="absolute inset-0 z-10 resize-none border-2 border-primary bg-white p-1 text-center text-black outline-none"
                           style={{ font: "inherit", fontWeight: style.fontWeight, fontStyle: style.fontStyle, lineHeight: 1.2 }}
                         />
                       ) : null}

@@ -1,9 +1,9 @@
 import "server-only";
 
-import { eq, max } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { assignments, printLayouts, sessions } from "@/db/schema";
+import { printLayouts } from "@/db/schema";
 import { buildSheet, type Sheet, type SheetLayout } from "@/lib/print/sheet";
 import { printSource, type PrintLocation } from "@/lib/print/source";
 
@@ -28,7 +28,6 @@ export interface PrintData {
 
 export const DEFAULT_PRINT: PrintSettings = { orientation: "landscape", margins: "normal", fitToWidth: true, fontSize: 11 };
 
-const longDate = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Accra" });
 
 /**
  * Everything the sheet editor, the print page and the export need for a
@@ -48,23 +47,9 @@ export async function getPrintData(month: string): Promise<PrintData> {
     };
   });
 
-  let layoutRow: typeof printLayouts.$inferSelect | undefined;
-  let updated = new Date();
-  if (view.schedule) {
-    const [[row], [latest]] = await Promise.all([
-      db().select().from(printLayouts).where(eq(printLayouts.scheduleId, view.schedule.id)).limit(1),
-      db()
-        .select({ at: max(assignments.updatedAt) })
-        .from(assignments)
-        .innerJoin(sessions, eq(sessions.id, assignments.sessionId))
-        .where(eq(sessions.scheduleId, view.schedule.id)),
-    ]);
-    layoutRow = row;
-    const times = [latest?.at, row?.updatedAt].filter((t): t is Date => t instanceof Date);
-    if (times.length) updated = new Date(Math.max(...times.map((t) => t.getTime())));
-  }
+  const [layoutRow] = view.schedule ? await db().select().from(printLayouts).where(eq(printLayouts.scheduleId, view.schedule.id)).limit(1) : [];
 
-  const sheet = buildSheet(printSource({ congregation: settings.congregationName, month, locations, sessions: view.sessions, updated: longDate(updated) }));
+  const sheet = buildSheet(printSource({ congregation: settings.congregationName, month, locations, sessions: view.sessions }));
   return {
     month,
     hasSchedule: view.schedule !== null,

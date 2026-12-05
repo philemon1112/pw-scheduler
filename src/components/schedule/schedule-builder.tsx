@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CircleAlert, CircleCheck, Info, LoaderCircle, MessageCircle, Printer, Repeat2, Send, Sparkles, TriangleAlert, Undo2, Users } from "lucide-react";
+import { CircleAlert, CircleCheck, FileUp, Info, LoaderCircle, MessageCircle, Printer, Repeat2, Send, Sparkles, TriangleAlert, Undo2, Users } from "lucide-react";
 
 import { generateAction, setStatusAction, swapCellsAction } from "@/app/(app)/schedule/actions";
 import { CellPanel, type PanelMember, type PanelSession } from "@/components/schedule/cell-panel";
@@ -159,6 +159,15 @@ export function ScheduleBuilder({
             </Button>
           )
         ) : null}
+        {canEdit ? (
+          // Instead of generating: bring in a month made in Excel, Word or a PDF.
+          <Button asChild variant="outline">
+            <Link href={`/history/import?month=${month}`}>
+              <FileUp />
+              Upload a schedule
+            </Link>
+          </Button>
+        ) : null}
         <Button asChild variant="ghost">
           <Link href={`/sheet/${month}`}>
             <Printer />
@@ -237,7 +246,17 @@ export function ScheduleBuilder({
           <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" />
           <p className="text-[0.8125rem] text-muted-foreground">
             <span className="font-medium text-foreground">This month isn&apos;t built yet.</span> These are its dates and times after special days.{" "}
-            {canEdit ? "Generate fills every session it can, avoiding recent pairs and sharing the load." : "Someone with editing rights can generate it."}
+            {canEdit ? (
+              <>
+                Generate fills every session it can, avoiding recent pairs and sharing the load. Made it yourself?{" "}
+                <Link href={`/history/import?month=${month}`} className="font-medium text-primary underline-offset-4 hover:underline">
+                  Upload the Excel, Word or PDF file
+                </Link>{" "}
+                instead.
+              </>
+            ) : (
+              "Someone with editing rights can generate it."
+            )}
           </p>
         </div>
       ) : null}

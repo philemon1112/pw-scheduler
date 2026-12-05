@@ -65,8 +65,6 @@ export interface SheetSource {
     weeks: { label: string; range: string; cells: SourceCell[] }[];
   }[];
   notes: string[];
-  /** "19 November 2026". */
-  updated: string;
 }
 
 export const CANCELLED_FILL = "#D9D9D9";
@@ -103,7 +101,7 @@ export const cellRef = (row: number, col: number) => `${columnLetter(col)}${row 
 
 const blank = (role: CellRole = "spacer"): SheetCell => ({ text: "", role, fill: null, colSpan: 1, rowSpan: 1, covered: false });
 
-/** Builds the grid from a month: heading, a table per location, notes, "Updated". */
+/** Builds the grid from a month: heading, a table per location, and notes when a session moved. */
 export function buildSheet(source: SheetSource): Sheet {
   const cols = Math.max(2, ...source.tables.map((t) => t.columns.length + 1));
   const rows: SheetCell[][] = [];
@@ -152,6 +150,15 @@ export function buildSheet(source: SheetSource): Sheet {
       const row = Array.from({ length: cols }, () => blank("empty"));
       row[0] = { ...blank("week"), text: `${week.label}\n${week.range}` };
       week.cells.forEach((cell, c) => {
+        if (cell.kind === "cancelled" && week.cells[c - 1]?.kind === "cancelled" && (week.cells[c - 1] as { reason: string }).reason === cell.reason) {
+          // A block over several sessions ("Circuit Assembly" all week) is one merged cell, as on
+          // the old sheets: the first session's cell spans the run, and the rest are covered.
+          let first = c;
+          while (row[first].covered) first -= 1;
+          row[first].colSpan += 1;
+          row[c + 1] = { ...blank("cancelled"), fill: CANCELLED_FILL, covered: true };
+          return;
+        }
         switch (cell.kind) {
           case "none":
             row[c + 1] = blank("empty");
@@ -173,10 +180,11 @@ export function buildSheet(source: SheetSource): Sheet {
     push(merged("", "spacer", 1), "spacer");
   }
 
-  const notesFrom = rows.length;
-  for (const note of source.notes) push(merged(note, "note", cols), "note");
-  push(merged(`Updated ${source.updated}`, "footer", cols), "footer");
-  sections.push({ kind: "notes", from: notesFrom, to: rows.length - 1, cols });
+  if (source.notes.length > 0) {
+    const notesFrom = rows.length;
+    for (const note of source.notes) push(merged(note, "note", cols), "note");
+    sections.push({ kind: "notes", from: notesFrom, to: rows.length - 1, cols });
+  }
 
   return {
     cols,

@@ -130,9 +130,11 @@ export function monthSpecials(sessions: ViewSession[]): MonthSpecial[] {
   const found = new Map<string, MonthSpecial>();
   for (const s of sessions) {
     if (!s.specialDayName || s.change === "none") continue;
-    const entry = found.get(s.specialDayName) ?? { name: s.specialDayName, dates: [], note: s.note };
+    // A block from an uploaded sheet keeps its reason as its note: don't say it twice.
+    const note = s.note && s.note !== s.specialDayName ? s.note : null;
+    const entry = found.get(s.specialDayName) ?? { name: s.specialDayName, dates: [], note };
     if (!entry.dates.includes(s.date)) entry.dates.push(s.date);
-    entry.note ??= s.note;
+    entry.note ??= note;
     found.set(s.specialDayName, entry);
   }
   return [...found.values()].map((e) => ({ ...e, dates: e.dates.sort() })).sort((a, b) => a.dates[0].localeCompare(b.dates[0]));

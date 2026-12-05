@@ -7,6 +7,7 @@ import "./globals.css";
 
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { THEME_SCRIPT } from "@/lib/theme-script";
 
 export const metadata: Metadata = {
   title: { default: "PW Scheduler", template: "%s · PW Scheduler" },
@@ -25,7 +26,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en-GB">
+    // The theme script adds `.dark` to <html> before React hydrates, so the
+    // class can differ from the server's render on purpose.
+    <html lang="en-GB" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
         {/* The thin bar on navigation, in the accent — Budgeteer's answer to
             "did my tap register?" on a slow connection. */}

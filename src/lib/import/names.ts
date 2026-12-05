@@ -55,3 +55,28 @@ export function splitKnownNames(raw: string, isKnown: (name: string) => boolean)
   }
   return [name];
 }
+
+/**
+ * A long name that wrapped onto two lines — common in a PDF, where a narrow
+ * cell breaks "Asantewaa Bittermann" or "Angela Djansi-" / "Blewusi" — joined
+ * back up. Two neighbouring lines are joined when together they are a known
+ * person and apart they aren't both known, or when the first ends in a hyphen.
+ */
+export function joinWrappedNames(names: string[], isKnown: (name: string) => boolean): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < names.length; i += 1) {
+    const a = names[i];
+    const b = names[i + 1];
+    if (b !== undefined) {
+      const hyphen = a.endsWith("-");
+      const joined = cleanName(hyphen ? `${a}${b}` : `${a} ${b}`);
+      if (hyphen || (isKnown(joined) && !(isKnown(a) && isKnown(b)))) {
+        out.push(joined);
+        i += 1;
+        continue;
+      }
+    }
+    out.push(a);
+  }
+  return out;
+}

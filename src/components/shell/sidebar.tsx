@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { NAV_ITEMS, isActive } from "@/components/shell/nav-items";
+import { ThemeSwitcher } from "@/components/shell/theme-switcher";
 import { cn } from "@/lib/utils";
 
 /**
@@ -51,7 +52,8 @@ export function Sidebar({ congregation, user, footer }: { congregation: string; 
       <div className="border-t border-inverted-border px-5 py-4">
         <p className="truncate text-[0.8125rem] font-medium">{user.name}</p>
         <p className="text-[0.6875rem] capitalize text-inverted-muted">{user.role}</p>
-        <div className="mt-3">{footer}</div>
+        <ThemeSwitcher tone="inverted" className="mt-3" />
+        <div className="mt-2">{footer}</div>
       </div>
     </aside>
   );

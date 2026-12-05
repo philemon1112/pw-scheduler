@@ -27,6 +27,7 @@ export async function syncMonthSessions(tx: AnyDb, month: string) {
   if (!schedule) [schedule] = await tx.insert(schedules).values({ month, status: "draft" }).returning();
 
   const stored = await tx.select().from(sessions).where(eq(sessions.scheduleId, schedule.id));
+  const uploaded = (schedule.notes ?? "").startsWith("Imported");
   const byKey = new Map(stored.map((s) => [sessionKey(s), s]));
   const wanted = new Set<string>();
   let added = 0;
@@ -44,6 +45,14 @@ export async function syncMonthSessions(tx: AnyDb, month: string) {
       note: r.note,
     };
     const existing = byKey.get(r.key);
+    // A session an uploaded sheet blocked ("Circuit Assembly") has no rule behind it, so the
+    // month's rules don't know about it. It stays off with the sheet's reason when the month is
+    // rebuilt — even where a special day would only move or cancel it ("Circuit Assembly" is the
+    // whole week, Sanitation Saturday included). (Only in an uploaded month: elsewhere a ruleless
+    // cancelled session is a deleted special day's, and rebuilding is how it comes back.)
+    if (uploaded && existing && existing.isCancelled && !existing.specialDayRuleId) {
+      Object.assign(values, { isCancelled: true, note: existing.note, specialDayRuleId: null });
+    }
     if (!existing) {
       await tx.insert(sessions).values({ scheduleId: schedule.id, slotId: r.slotId, ...values });
       added += 1;

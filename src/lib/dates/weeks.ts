@@ -72,3 +72,33 @@ export function weekRangeLabel(month: string, week: MonthWeek): string {
     new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", ...(withMonth ? { month: "short" } : {}), timeZone: "UTC" });
   return `${fmt(from, monthOf(from) !== monthOf(to))} – ${fmt(to, true)}`;
 }
+
+/** The date of `weekday` in Week `week`, counting Monday–Sunday weeks from the Monday `weekOne`. */
+export function dateInWeek(weekOne: string, week: number, weekday: Weekday): string {
+  return addDays(weekOne, (week - 1) * 7 + WEEKDAYS.indexOf(weekday));
+}
+
+/**
+ * The Mondays that could start Week 1 of a sheet with `count` weeks: each one
+ * whose Week 1 and Week `count` both touch the month. A five-week August sheet
+ * (August 2026 starts on a Saturday) could begin 27 July or 3 August.
+ */
+export function weekOneOptions(month: string, count: number): string[] {
+  const first = `${month}-01`;
+  const last = `${month}-${String(daysInMonth(month)).padStart(2, "0")}`;
+  const options: string[] = [];
+  for (let monday = addDays(first, -weekdayIndex(first)); monday <= last; monday = addDays(monday, 7)) {
+    const lastWeekEnd = addDays(monday, (count - 1) * 7 + 6);
+    const lastWeekStart = addDays(monday, (count - 1) * 7);
+    if (lastWeekEnd >= first && lastWeekStart <= last) options.push(monday);
+  }
+  return options;
+}
+
+/** "27 Jul – 2 Aug", "3 – 9 Aug": a Monday–Sunday week, untrimmed. */
+export function weekSpanLabel(monday: string): string {
+  const sunday = addDays(monday, 6);
+  const fmt = (iso: string, withMonth: boolean) =>
+    new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", ...(withMonth ? { month: "short" } : {}), timeZone: "UTC" });
+  return `${fmt(monday, monthOf(monday) !== monthOf(sunday))} – ${fmt(sunday, true)}`;
+}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, ChevronLeft, ChevronRight, FileDown, FileSpreadsheet } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, FileDown, FileSpreadsheet, FileText } from "lucide-react";
 
 import { PageHeader } from "@/components/page-header";
 import { SheetEditor } from "@/components/print/sheet-editor";
@@ -50,7 +50,13 @@ export default async function SheetMonthPage({ params }: { params: Promise<{ mon
             <Button asChild variant="outline">
               <a href={`/sheet/${month}/export`} download>
                 <FileSpreadsheet />
-                Export .xlsx
+                Excel
+              </a>
+            </Button>
+            <Button asChild variant="outline">
+              <a href={`/sheet/${month}/export?format=docx`} download>
+                <FileText />
+                Word
               </a>
             </Button>
             <Button asChild>

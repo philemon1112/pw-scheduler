@@ -102,7 +102,8 @@ export default async function MonthPage({ params }: { params: Promise<{ month: s
       {view.schedule?.imported ? (
         <p className="rise flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
           <Info className="size-3.5 shrink-0" />
-          {view.schedule.notes}. Shown as it was served; it counts as history for later months.
+          {view.schedule.notes}.{" "}
+          {view.schedule.status === "archived" ? "Shown as it was served; it counts as history for later months." : "It's the live schedule: swap people by hand like any month."}
         </p>
       ) : null}
     </>

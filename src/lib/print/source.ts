@@ -26,21 +26,20 @@ function cellFor(session: ViewSession | null): SourceCell {
 /**
  * A month's sessions as the printed sheet's content: the location's sheet
  * title and colour, the day and time labels from the old sheets, a week row
- * per week, and a footnote for each special day — starred when it moved a
- * session, matching the "*" in the moved cell.
+ * per week, and a starred footnote for a special day that moved a session,
+ * matching the "*" in the moved cell. A day that only cancels sessions needs
+ * no footnote: its cells already say "No session" and why.
  */
 export function printSource({
   congregation,
   month,
   locations,
   sessions,
-  updated,
 }: {
   congregation: string;
   month: string;
   locations: PrintLocation[];
   sessions: ViewSession[];
-  updated: string;
 }): SheetSource {
   const grids = buildGrids(locations, sessions);
   const byId = new Map(locations.map((l) => [l.id, l]));
@@ -58,7 +57,7 @@ export function printSource({
   const notes: string[] = [];
   for (const special of monthSpecials(sessions)) {
     const moved = sessions.some((s) => s.specialDayName === special.name && s.change === "moved");
-    notes.push(`${moved ? "* " : ""}${special.note ?? `${special.name}: no sessions on ${special.dates.length} ${special.dates.length === 1 ? "day" : "days"}.`}`);
+    if (moved) notes.push(`* ${special.note ?? special.name}`);
   }
   // Extra sessions belong to no column; they get a line of their own.
   for (const s of sessions.filter((s) => s.slotId === null && !s.isCancelled)) {
@@ -68,5 +67,5 @@ export function printSource({
     notes.push(`Extra session${s.specialDayName ? ` (${s.specialDayName})` : ""}: ${day}, ${formatTimeRange(s.startTime, s.endTime)} at ${place}${names ? ` — ${names}` : ""}.`);
   }
 
-  return { congregation, monthTitle: monthLabel(month).toUpperCase(), tables, notes, updated };
+  return { congregation, monthTitle: monthLabel(month).toUpperCase(), tables, notes };
 }

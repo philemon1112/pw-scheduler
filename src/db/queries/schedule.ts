@@ -85,7 +85,8 @@ export async function getMonthView(month: string): Promise<MonthView> {
       originalEnd,
       isCancelled: session.isCancelled,
       change: !session.slotId ? "added" : session.isCancelled ? "cancelled" : originalStart !== start || originalEnd !== end ? "moved" : "none",
-      specialDayName: ruleName,
+      // A session blocked by an uploaded sheet has no rule; its reason is its note.
+      specialDayName: ruleName ?? (session.isCancelled ? session.note : null),
       note: session.note,
       people: assignment ? assignment.memberIds.map((id) => byId.get(id)).filter((p): p is Person => !!p) : null,
       locked: assignment?.locked ?? false,

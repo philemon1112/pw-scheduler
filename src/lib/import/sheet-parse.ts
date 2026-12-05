@@ -1,5 +1,5 @@
-import { WEEKDAYS, type Weekday } from "@/lib/dates/calendar";
-import { nthWeekday, slotDate, type WeekRule } from "@/lib/dates/weeks";
+import { monthOf, WEEKDAYS, type Weekday } from "@/lib/dates/calendar";
+import { dateInWeek, nthWeekday, slotDate, type WeekRule } from "@/lib/dates/weeks";
 
 import { cleanName } from "./names";
 
@@ -21,7 +21,30 @@ export interface ParsedTable {
   title: string;
   color: string | null;
   columns: { day: string; time: string }[];
-  weeks: { week: number; cells: string[][] }[];
+  /**
+   * `cells[c]` are the names in column c. `off[c]` is set when that session
+   * was blocked on the sheet instead — "Circuit Assembly" across a week, "No
+   * session / National Sanitation Day" — and holds the reason. Batches
+   * stored before blocks were read have no `off`.
+   */
+  weeks: { week: number; cells: string[][]; off?: (string | null)[] }[];
+}
+
+/**
+ * Words that mark a cell as a blocked session rather than names, when it
+ * isn't merged across columns to say so. Anything these miss can still be
+ * marked "No session" in the import review.
+ */
+const BLOCK_WORDS = /(?<![\w-])(no session|no witnessing|assembly|convention|campaign|sanitation|memorial|holiday|cancell?ed|blocked|no booking)(?![\w-])/i;
+
+/** The reason a blocked cell gives: its text without "No session", on one line. */
+export function blockReason(text: string): string {
+  const reason = text
+    .split(/\r?\n/)
+    .map((line) => norm(line))
+    .filter((line) => line && !/^no session$/i.test(line))
+    .join(" ");
+  return reason || "No session";
 }
 
 const norm = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -72,7 +95,27 @@ export function parseSheet(grid: RawCell[][]): ParsedTable[] {
     for (let w = r + 1; w < grid.length; w += 1) {
       const match = /^week\s*(\d+)/i.exec(norm(at(w, 0)?.text ?? ""));
       if (!match) break;
-      weeks.push({ week: Number(match[1]), cells: columns.map((_, c) => namesIn(at(w, c + 1)?.covered ? "" : (at(w, c + 1)?.text ?? ""))) });
+      const cells: string[][] = [];
+      const off: (string | null)[] = [];
+      columns.forEach((_, c) => {
+        const cell = at(w, c + 1);
+        if (cell?.covered) {
+          // Inside a merge: blocked if the cell it belongs to is a block.
+          cells.push([]);
+          off.push(c > 0 ? off[c - 1] : null);
+          return;
+        }
+        const text = cell?.text ?? "";
+        const merged = Boolean(norm(text)) && at(w, c + 2)?.covered === true && c + 1 < columns.length;
+        if (merged || BLOCK_WORDS.test(text)) {
+          cells.push([]);
+          off.push(blockReason(text));
+        } else {
+          cells.push(namesIn(text));
+          off.push(null);
+        }
+      });
+      weeks.push({ week: Number(match[1]), cells, off });
     }
     tables.push({ title, color, columns, weeks });
   }
@@ -109,8 +152,18 @@ export function startFrom(label: string): string | null {
  * column has any row outside the month is dated by n-th weekday throughout,
  * because a hand-filled sheet's four rows can only mean that month's four
  * Tuesdays (or Fridays…).
+ *
+ * With `weekOne` (a Monday), Week n is simply the n-th Monday–Sunday week from
+ * it — for a sheet with more weeks than the rule gives the month, where the
+ * person uploading chose which week is Week 1. A date outside the month is null.
  */
-export function dateRows<T extends { slotId: string; weekday: Weekday; week: number }>(month: string, rows: T[], rule: WeekRule): (T & { date: string | null })[] {
+export function dateRows<T extends { slotId: string; weekday: Weekday; week: number }>(month: string, rows: T[], rule: WeekRule, weekOne?: string): (T & { date: string | null })[] {
+  if (weekOne) {
+    return rows.map((row) => {
+      const date = dateInWeek(weekOne, row.week, row.weekday);
+      return { ...row, date: monthOf(date) === month ? date : null };
+    });
+  }
   const fallback = new Set(rows.filter((row) => !slotDate(month, row.week, row.weekday, rule)).map((row) => row.slotId));
   return rows.map((row) => ({ ...row, date: fallback.has(row.slotId) ? nthWeekday(month, row.week, row.weekday) : slotDate(month, row.week, row.weekday, rule) }));
 }

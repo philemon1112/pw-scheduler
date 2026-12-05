@@ -114,11 +114,22 @@ export function MonthGrid({ grid, index, interaction }: { grid: LocationGrid; in
                         </div>
                       ))}
                     </th>
-                    {week.cells.map((cell, c) => (
-                      <td key={columns[c].slotId} className="cell-in px-1.5 py-1.5" style={{ animationDelay: `${Math.min((w * columns.length + c) * 8, 200)}ms` }}>
-                        {cell ? <Cell session={cell} interaction={interaction} drag={drag} /> : <span className="block px-2 py-2 text-[0.75rem] text-muted-foreground/60">—</span>}
-                      </td>
-                    ))}
+                    {spansOf(week.cells).map(({ from, span }) => {
+                      const cell = week.cells[from];
+                      return (
+                        <td key={columns[from].slotId} colSpan={span} className="cell-in px-1.5 py-1.5" style={{ animationDelay: `${Math.min((w * columns.length + from) * 8, 200)}ms` }}>
+                          {cell ? (
+                            span > 1 ? (
+                              <BlockCell session={cell} count={span} />
+                            ) : (
+                              <Cell session={cell} interaction={interaction} drag={drag} />
+                            )
+                          ) : (
+                            <span className="block px-2 py-2 text-[0.75rem] text-muted-foreground/60">—</span>
+                          )}
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))}
               </tbody>
@@ -151,6 +162,35 @@ export function MonthGrid({ grid, index, interaction }: { grid: LocationGrid; in
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * A week row's cells, with neighbouring sessions that are off for the same
+ * reason drawn as one — "Circuit Assembly" once across the week, as on the sheet.
+ */
+function spansOf(cells: (ViewSession | null)[]): { from: number; span: number }[] {
+  const spans: { from: number; span: number }[] = [];
+  cells.forEach((cell, c) => {
+    const last = spans.at(-1);
+    const head = last ? cells[last.from] : null;
+    if (last && head?.isCancelled && cell?.isCancelled && last.from + last.span === c && head.specialDayName === cell.specialDayName) last.span += 1;
+    else spans.push({ from: c, span: 1 });
+  });
+  return spans;
+}
+
+/** Several sessions off for one reason, as one merged cell. */
+function BlockCell({ session, count }: { session: ViewSession; count: number }) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center rounded-lg bg-muted/80 px-2.5 py-2 text-center text-[0.75rem] text-muted-foreground">
+      <span className="flex items-center gap-1.5 italic">
+        <CircleSlash className="size-3 shrink-0" />
+        No session
+      </span>
+      {session.specialDayName ? <span className="mt-0.5 block font-medium text-foreground">{session.specialDayName}</span> : null}
+      <span className="mt-0.5 block text-[0.6875rem]">{count} sessions</span>
+    </div>
   );
 }
 

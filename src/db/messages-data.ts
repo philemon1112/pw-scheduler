@@ -74,7 +74,8 @@ export async function loadMessageSessions(database: AnyDb, from: string, to: str
       isCancelled: r.session.isCancelled,
       people: (r.memberIds ?? []).map((id) => byId.get(id)).filter((p): p is MessagePerson => !!p),
       coupleLabel: r.coupleLabel,
-      specialDayName: r.ruleName,
+      // A session blocked by an uploaded sheet has no rule; its reason is its note.
+      specialDayName: r.ruleName ?? (r.session.isCancelled ? r.session.note : null),
       messageNote: r.messageNote,
     })),
   };

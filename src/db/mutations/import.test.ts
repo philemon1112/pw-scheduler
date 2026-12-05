@@ -14,6 +14,7 @@ import { applySeed } from "../seed-apply";
 import { assignments, members, schedules, sessions, slots, users } from "../schema";
 
 import { commitImport, ImportError, previewImport, type CommitInput } from "./import";
+import { generateMonth, setScheduleStatus } from "./schedule";
 
 type Seed = {
   locations: { key: string; name: string; pdfTitle: string; pdfColor: string; slots: { key: string; pdfDay: string; pdfTime: string }[] }[];
@@ -27,7 +28,6 @@ async function novemberXlsx(rename: Record<string, string> = {}) {
   const source: SheetSource = {
     congregation: "Westlands English Congregation",
     monthTitle: "NOVEMBER 2026",
-    updated: "1 November 2026",
     notes: [],
     tables: raw.locations.map((l) => ({
       title: l.pdfTitle,
@@ -72,7 +72,7 @@ describe("importing an old sheet", () => {
     expect(preview.names.filter((n) => !n.match)).toEqual([]);
 
     const result = await commitImport(db, userId, accept(preview));
-    expect(result).toEqual({ sessions: 48, membersCreated: 0, skipped: 0 });
+    expect(result).toEqual({ sessions: 48, off: 0, membersCreated: 0, skipped: 0, live: false });
 
     // Same pairs, week by week and slot by slot.
     const rows = await db
@@ -100,14 +100,145 @@ describe("importing an old sheet", () => {
     expect(added).toMatchObject({ title: "Sis", gender: "F", firstName: "Juliana", lastName: "Eshun-Mensah" });
   });
 
-  it("won't overwrite a month with pairs made in the app", async () => {
+  it("replaces a month with pairs made in the app only when asked to, and can make it the live schedule", async () => {
     const { db, userId } = await seeded();
     const { generateMonth } = await import("./schedule");
     await generateMonth(db, userId, "2026-12", 1);
     const tables = parseSheet(await readXlsxGrid(await novemberXlsx()));
     const preview = await previewImport(db, userId, { filename: "nov.xlsx", month: "2026-12", tables });
-    expect(preview.blocked).toBe(true);
-    await expect(commitImport(db, userId, accept(preview))).rejects.toThrow(ImportError);
+    expect(preview.appPairs).toBeGreaterThan(0);
+    await expect(commitImport(db, userId, accept(preview), "2026-12")).rejects.toThrow(ImportError);
+
+    const result = await commitImport(db, userId, { ...accept(preview), replaceAppPairs: true, useInApp: true }, "2026-12");
+    expect(result.live).toBe(true);
+    const [schedule] = await db.select().from(schedules).where(eq(schedules.month, "2026-12"));
+    expect(schedule.status).toBe("published");
+    expect(schedule.publishedAt).not.toBeNull();
+    // Only the uploaded pairs are left.
+    const rows = await db
+      .select({ source: assignments.source })
+      .from(assignments)
+      .innerJoin(sessions, eq(sessions.id, assignments.sessionId))
+      .where(eq(sessions.scheduleId, schedule.id));
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.source === "imported")).toBe(true);
+  });
+
+  it("keeps a month that is over as history, even when asked to use it", async () => {
+    const { db, userId } = await seeded();
+    const tables = parseSheet(await readXlsxGrid(await novemberXlsx()));
+    const preview = await previewImport(db, userId, { filename: "nov.xlsx", month: "2026-10", tables });
+    const result = await commitImport(db, userId, { ...accept(preview), useInApp: true }, "2026-12");
+    expect(result.live).toBe(false);
+    const [schedule] = await db.select().from(schedules).where(eq(schedules.month, "2026-10"));
+    expect(schedule.status).toBe("archived");
+  });
+});
+
+describe("importing a PDF schedule", () => {
+  it("reads back the app's own printed PDF exactly: merged day headings, wrapped names, every pair", async () => {
+    // November's sheet printed from the app's print page to PDF in Chrome (A4 landscape).
+    const { readPdfGrid } = await import("@/lib/import/pdf-grid");
+    const pdf = readFileSync(new URL("../../test/fixtures/november-2026-print.pdf", import.meta.url));
+    const tables = parseSheet(await readPdfGrid(new Uint8Array(pdf).buffer));
+    expect(tables.map((t) => t.columns.length)).toEqual([7, 5]);
+    expect(tables[0].columns.map((c) => c.day)).toEqual(["Tuesday", "FRIDAY", "FRIDAY", "FRIDAY", "SATURDAY", "SATURDAY", "SUNDAY"]);
+
+    const { db, userId } = await seeded();
+    const preview = await previewImport(db, userId, { filename: "nov.pdf", month: "2026-10", tables });
+    expect(preview.names.filter((n) => !n.match)).toEqual([]);
+    expect(preview.tables.every((t) => t.locationId && t.columns.every((c) => c.slotId))).toBe(true);
+    expect(await commitImport(db, userId, accept(preview))).toEqual({ sessions: 48, off: 0, membersCreated: 0, skipped: 0, live: false });
+
+    const rows = await db
+      .select({ key: slots.key, week: sessions.weekIndex, ids: assignments.memberIds })
+      .from(assignments)
+      .innerJoin(sessions, eq(sessions.id, assignments.sessionId))
+      .innerJoin(schedules, eq(schedules.id, sessions.scheduleId))
+      .innerJoin(slots, eq(slots.id, sessions.slotId))
+      .where(eq(schedules.month, "2026-10"));
+    const names = new Map((await db.select().from(members)).map((m) => [m.id, m.displayName]));
+    const got = rows.map((r) => `${r.week} ${r.key} ${r.ids.map((id) => names.get(id)).join(" + ")}`).sort();
+    const want = november.assignments.map((a) => `${a.week} ${a.slot} ${a.members.join(" + ")}`).sort();
+    expect(got).toEqual(want);
+  });
+
+  // Two sheets made in Word and saved as PDF, with blocks written across cells.
+  const readSheet = async (file: string) => {
+    const { readPdfGrid } = await import("@/lib/import/pdf-grid");
+    return parseSheet(await readPdfGrid(new Uint8Array(readFileSync(new URL(`../../test/fixtures/${file}`, import.meta.url))).buffer));
+  };
+  const offByReason = async (db: Awaited<ReturnType<typeof seeded>>["db"], month: string) => {
+    const rows = await db
+      .select({ date: sessions.date, note: sessions.note, cancelled: sessions.isCancelled })
+      .from(sessions)
+      .innerJoin(schedules, eq(schedules.id, sessions.scheduleId))
+      .where(eq(schedules.month, month));
+    const off = new Map<string, Set<string>>();
+    for (const r of rows.filter((r) => r.cancelled)) off.set(r.note ?? "", (off.get(r.note ?? "") ?? new Set()).add(r.date));
+    return Object.fromEntries([...off].map(([note, dates]) => [note, [...dates].sort()]));
+  };
+
+  it("keeps a block across a whole week as those sessions off, with the reason, through a regenerate", async () => {
+    const tables = await readSheet("december-2026-sheet.pdf");
+    // "Circuit Assembly" is written once across all of Week 1, in both tables.
+    expect(tables.map((t) => t.weeks[0].off)).toEqual([Array(7).fill("Circuit Assembly"), Array(5).fill("Circuit Assembly")]);
+    expect(tables.flatMap((t) => t.weeks.slice(1).flatMap((w) => w.off)).every((o) => o === null)).toBe(true);
+
+    const { db, userId } = await seeded();
+    const preview = await previewImport(db, userId, { filename: "dec.pdf", month: "2026-12", tables });
+    expect(preview.names.filter((n) => !n.match)).toEqual([]);
+    expect(preview.weekOne).toBeNull();
+    expect(await commitImport(db, userId, { ...accept(preview), useInApp: true }, "2026-12")).toEqual({ sessions: 36, off: 12, membersCreated: 0, skipped: 0, live: true });
+    const want = { "Circuit Assembly": ["2026-12-01", "2026-12-04", "2026-12-05", "2026-12-06"] };
+    expect(await offByReason(db, "2026-12")).toEqual(want);
+
+    // Generating the month again rebuilds its sessions by the app's rules; the sheet's blocks stay.
+    await setScheduleStatus(db, userId, "2026-12", "draft");
+    await generateMonth(db, userId, "2026-12", 1);
+    expect(await offByReason(db, "2026-12")).toEqual(want);
+  });
+
+  it("reads blocks over part of a week, and asks which dates a five-week sheet starts on", async () => {
+    const tables = await readSheet("august-2026-sheet.pdf");
+    const campaign = "Special Campaign on Legon Campus";
+    const convention = "Regional Convention";
+    expect(tables[0].weeks.map((w) => w.off)).toEqual([
+      Array(7).fill(null),
+      [null, null, campaign, campaign, campaign, campaign, null],
+      [null, null, null, campaign, campaign, campaign, null],
+      Array(7).fill(convention),
+      Array(7).fill(null),
+    ]);
+    expect(tables[1].weeks.map((w) => w.off)).toEqual([Array(5).fill(null), [null, campaign, campaign, campaign, campaign], [null, campaign, campaign, null, null], Array(5).fill(convention), Array(5).fill(null)]);
+
+    const { db, userId } = await seeded();
+    const preview = await previewImport(db, userId, { filename: "aug.pdf", month: "2026-08", tables });
+    expect(preview.names.filter((n) => !n.match)).toEqual([]);
+    // August 2026 has four weeks by the rule; the sheet has five. Starting 27 July puts Week 1's
+    // Tuesday and Fridays in July; starting 3 August puts all of Week 5 in September.
+    expect(preview.weekOne).toMatchObject({
+      weeks: 5,
+      ruleWeeks: 4,
+      suggested: "2026-07-27",
+      options: [
+        { start: "2026-07-27", first: "27 Jul – 2 Aug", last: "24 – 30 Aug", outside: 5, outsideIn: ["July"] },
+        { start: "2026-08-03", first: "3 – 9 Aug", last: "31 Aug – 6 Sept", outside: 12, outsideIn: ["September"] },
+      ],
+    });
+
+    expect(await commitImport(db, userId, accept(preview))).toEqual({ sessions: 30, off: 25, membersCreated: 0, skipped: 5, live: false });
+    expect(await offByReason(db, "2026-08")).toEqual({
+      [campaign]: ["2026-08-07", "2026-08-08", "2026-08-09", "2026-08-14", "2026-08-15"],
+      [convention]: ["2026-08-18", "2026-08-21", "2026-08-22", "2026-08-23"],
+    });
+
+    // Choosing the other start moves every week on by seven days.
+    expect(await commitImport(db, userId, { ...accept(preview), weekOne: "2026-08-03" })).toEqual({ sessions: 23, off: 25, membersCreated: 0, skipped: 12, live: false });
+    expect(await offByReason(db, "2026-08")).toEqual({
+      [campaign]: ["2026-08-14", "2026-08-15", "2026-08-16", "2026-08-21", "2026-08-22"],
+      [convention]: ["2026-08-25", "2026-08-28", "2026-08-29", "2026-08-30"],
+    });
   });
 });
 
@@ -146,6 +277,6 @@ describe("importing a Word schedule", () => {
     expect(preview.names.every((n) => n.match)).toBe(true);
     expect(preview.tables[0].columns.every((c) => c.slotId)).toBe(true);
     const result = await commitImport(db, userId, accept(preview));
-    expect(result).toEqual({ sessions: 4, membersCreated: 0, skipped: 0 });
+    expect(result).toEqual({ sessions: 4, off: 0, membersCreated: 0, skipped: 0, live: false });
   });
 });

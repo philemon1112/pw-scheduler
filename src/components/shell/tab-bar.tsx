@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Ellipsis } from "lucide-react";
 
 import { NAV_ITEMS, isActive } from "@/components/shell/nav-items";
+import { ThemeSwitcher } from "@/components/shell/theme-switcher";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
@@ -80,7 +81,11 @@ export function TabBar({ footer }: { footer: React.ReactNode }) {
                   </li>
                 );
               })}
-              <li className="mt-2 border-t border-border pt-2">{footer}</li>
+              <li className="mt-2 grid gap-2 border-t border-border px-3 pt-3">
+                <span className="text-[0.8125rem] font-medium text-muted-foreground">Theme</span>
+                <ThemeSwitcher />
+              </li>
+              <li className="mt-1 border-t border-border pt-2">{footer}</li>
             </ul>
           </SheetBody>
         </SheetContent>

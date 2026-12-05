@@ -35,14 +35,20 @@ export default async function PrintPage({ params, searchParams }: { params: Prom
 
   return (
     <>
+      {/*
+        The margin is the sheet's own padding, not @page's: Chrome drops @page margins when its
+        dialog is set to "None" (or remembers that from last time), and the tables then print
+        to the paper's edge and get cut off. With @page at 0 every margin setting prints the same,
+        and the browser's date and URL lines have no room to appear.
+      */}
       <style>{`
-        @page { size: A4 ${orientation}; margin: ${margin}; }
+        @page { size: A4 ${orientation}; margin: 0; }
         body { background: #e9ebe8; }
         .print-page { width: ${pageWidth}; min-height: ${orientation === "landscape" ? "210mm" : "297mm"}; padding: ${margin}; margin: 0 auto 2rem; background: #fff; box-shadow: 0 2px 18px rgb(0 0 0 / 0.12); box-sizing: border-box; }
         @media print {
           .no-print { display: none !important; }
           body { background: #fff !important; }
-          .print-page { width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none; }
+          .print-page { width: auto; min-height: 0; padding: ${margin}; margin: 0; box-shadow: none; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
         }
       `}</style>
       <div className="no-print mx-auto flex max-w-[297mm] flex-wrap items-center justify-between gap-3 px-4 py-4">

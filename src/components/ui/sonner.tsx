@@ -3,6 +3,8 @@
 import * as React from "react";
 import { Toaster as Sonner } from "sonner";
 
+import { useResolvedTheme } from "@/lib/theme";
+
 /**
  * The app's toasts: small, quiet, and at the top.
  *
@@ -15,9 +17,10 @@ import { Toaster as Sonner } from "sonner";
  * default white card.
  */
 export function Toaster(props: React.ComponentProps<typeof Sonner>) {
+  const theme = useResolvedTheme();
   return (
     <Sonner
-      theme="light"
+      theme={theme}
       position="top-center"
       duration={3200}
       offset={16}

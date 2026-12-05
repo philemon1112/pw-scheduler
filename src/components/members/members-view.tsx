@@ -222,7 +222,7 @@ export function MembersView({
                           title={member.titleConfirmed ? undefined : "Title not confirmed yet"}
                           className={cn(
                             "rounded-md px-1.5 py-0.5 text-[0.6875rem] font-semibold",
-                            member.title === "Bro" ? "bg-mtn-soft text-[#1f4f8f]" : "bg-police-soft text-[#1d5c3e]",
+                            member.title === "Bro" ? "bg-mtn-soft text-mtn-foreground" : "bg-police-soft text-police-foreground",
                             !member.titleConfirmed && "border border-dashed border-warning-foreground/50 bg-warning text-warning-foreground"
                           )}
                         >
@@ -231,7 +231,7 @@ export function MembersView({
                         </span>
                         <span className="min-w-0 truncate text-[0.875rem] font-medium">{member.displayName}</span>
                         {member.partnerId ? (
-                          <span title={member.coupleLabel ?? "Couple"} className="inline-flex shrink-0 items-center text-[#b3416b]">
+                          <span title={member.coupleLabel ?? "Couple"} className="inline-flex shrink-0 items-center text-couple">
                             <Heart className="size-3.5 fill-current" />
                             <span className="sr-only">Couple: {member.coupleLabel}</span>
                           </span>
